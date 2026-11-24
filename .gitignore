@@ -1,0 +1,14 @@
+# Môi trường ảo
+venv/
+.venv/
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Bí mật
+.env
+
+# Kết quả nặng (sinh lại được bằng `python main.py`)
+results/curves/
