@@ -1,93 +1,198 @@
-# DOAN1
+# So sánh PSO và WOA trên các hàm benchmark
 
+Đồ án môn **Trí tuệ nhân tạo**. Project cài đặt hai thuật toán tối ưu bầy đàn rồi so sánh
+chúng trên các hàm benchmark chuẩn:
 
+- **PSO**: Particle Swarm Optimization (tối ưu bầy đàn)
+- **WOA**: Whale Optimization Algorithm (Mirjalili & Lewis, 2016)
 
-## Getting started
+Mọi kết quả (số liệu, thống kê, kiểm định Wilcoxon, hình vẽ) đều tái lập được bằng một lệnh
+`python main.py`.
 
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
+## 1. Yêu cầu môi trường
 
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
+- Python **≥ 3.10**
+- Thư viện: `numpy`, `pandas`, `scipy`, `matplotlib`, `pytest` (xem `requirements.txt`)
 
-## Add your files
+## 2. Cài đặt
 
-* [Create](https://docs.gitlab.com/user/project/repository/web_editor/#create-a-file) or [upload](https://docs.gitlab.com/user/project/repository/web_editor/#upload-a-file) files
-* [Add files using the command line](https://docs.gitlab.com/topics/git/add_files/#add-files-to-a-git-repository) or push an existing Git repository with the following command:
+```bash
+python -m venv .venv
+# Windows:
+.venv\Scripts\activate
+# Linux / macOS:
+source .venv/bin/activate
+
+pip install -r requirements.txt
+```
+
+## 3. Cách chạy
+
+| Lệnh | Ý nghĩa |
+|---|---|
+| `python main.py` | Chạy thực nghiệm A + B (30 lần/cấu hình), thống kê, vẽ hình |
+| `python main.py --exp A` | Chỉ thực nghiệm A (tái lập số liệu đề cương) |
+| `python main.py --exp B` | Chỉ thực nghiệm B (so sánh PSO và WOA) |
+| `python main.py --exp C` | Chỉ thực nghiệm C (ảnh hưởng số chiều D = 10, 30, 50) |
+| `python main.py --exp all` | A + B + C |
+| `python main.py --runs 50` | Đổi số lần chạy độc lập |
+| `python main.py --quick` | Kiểm tra nhanh: 5 lần chạy, T = 100 |
+| `python main.py --out ket_qua` | Ghi kết quả vào thư mục khác (mặc định `results/`) |
+
+Thời gian tham khảo trên laptop: `python main.py` khoảng 30 giây, `--quick` khoảng 5 giây.
+
+> Mỗi lần chạy sẽ ghi đè `summary.*` và `wilcoxon.csv` trong thư mục `--out` bằng kết quả
+> của các thực nghiệm vừa chạy. Muốn giữ kết quả C riêng thì dùng `--exp C --out results_C`.
+
+## 4. Cấu trúc thư mục
 
 ```
-cd existing_repo
-git remote add origin https://gitlab.com/ttnt-group/doan1.git
-git branch -M main
-git push -uf origin main
+.
+├── main.py                 # điểm chạy duy nhất (CLI)
+├── requirements.txt
+├── pytest.ini
+├── src/
+│   ├── pso.py              # thuật toán PSO
+│   ├── woa.py              # thuật toán WOA (3 cơ chế)
+│   ├── benchmarks.py       # các hàm mục tiêu + metadata
+│   └── utils.py            # seed, biên, đo thời gian, lưu CSV, đường dẫn
+├── experiments/
+│   ├── config.py           # TOÀN BỘ cấu hình thực nghiệm ở một chỗ
+│   ├── run_experiments.py  # chạy và lưu kết quả thô
+│   ├── statistics.py       # thống kê + kiểm định Wilcoxon
+│   └── plots.py            # đường hội tụ + boxplot
+├── results/                # sinh tự động
+├── docs/
+│   ├── phan_tich_sai_lech.md   # phân tích độ lệch A3/A4 so với đề cương
+│   └── chan_doan_A3_A4.py      # script chẩn đoán đi kèm
+└── tests/                  # test pytest
 ```
 
-## Integrate with your tools
+Mọi đường dẫn đều tính tương đối từ thư mục gốc của project (`pathlib`), nên có thể chạy
+project ở bất kỳ vị trí nào.
 
-* [Set up project integrations](https://gitlab.com/ttnt-group/doan1/-/settings/integrations)
+## 5. Giao diện thuật toán
 
-## Collaborate with your team
+```python
+from src.pso import pso
+from src.woa import woa
+from src.benchmarks import sphere
 
-* [Invite team members and collaborators](https://docs.gitlab.com/user/project/members/)
-* [Create a new merge request](https://docs.gitlab.com/user/project/merge_requests/creating_merge_requests/)
-* [Automatically close issues from merge requests](https://docs.gitlab.com/user/project/issues/managing_issues/#closing-issues-automatically)
-* [Enable merge request approvals](https://docs.gitlab.com/user/project/merge_requests/approvals/)
-* [Set auto-merge](https://docs.gitlab.com/user/project/merge_requests/auto_merge/)
+best_x, best_f, curve = pso(sphere, dim=10, bounds=(-100, 100), N=30, T=300, seed=1)
+best_x, best_f, curve = woa(sphere, dim=10, bounds=(-100, 100), N=30, T=300, seed=1)
+```
 
-## Test and Deploy
+- `bounds = (lb, ub)`: mỗi phần tử là số vô hướng hoặc mảng theo từng chiều.
+- `curve`: list độ dài đúng bằng `T`, chứa best fitness sau mỗi vòng lặp. Nếu dừng sớm thì
+  các vòng còn lại được bù bằng giá trị cuối cùng.
+- PSO: `w=0.7, c1=1.5, c2=1.5, v_max=0.5`, có thêm `tol` và `patience` để dừng sớm.
+- WOA: `b=1`, cũng hỗ trợ `tol` và `patience`.
+- Số ngẫu nhiên chỉ sinh từ `np.random.default_rng(seed)`, không dùng trạng thái toàn cục.
 
-Use the built-in continuous integration in GitLab.
+## 6. Hàm benchmark
 
-* [Get started with GitLab CI/CD](https://docs.gitlab.com/ci/quick_start/)
-* [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/user/application_security/sast/)
-* [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/topics/autodevops/requirements/)
-* [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/user/clusters/agent/)
-* [Set up protected environments](https://docs.gitlab.com/ci/environments/protected_environments/)
+| Hàm | Miền | D mặc định | f* | Loại |
+|---|---|---|---|---|
+| Sphere (F1) | [-100, 100] | 30 | 0 | đơn đỉnh |
+| Rosenbrock | [-30, 30] | 30 | 0 | đơn đỉnh |
+| Rastrigin | [-5.12, 5.12] | 30 | 0 | đa đỉnh |
+| Ackley | [-32, 32] (A1 dùng [-5, 5]) | 30 | 0 | đa đỉnh |
+| Griewank | [-600, 600] | 30 | 0 | đa đỉnh |
+| Schwefel 2.26 (dạng dịch) | [-500, 500] | 30 | ≈ 0 | đa đỉnh |
+| F16 Six-hump camel | [-5, 5] | 2 (cố định) | -1.0316285 | đa đỉnh |
 
-***
+## 7. Cấu hình thực nghiệm
 
-# Editing this README
+Mọi cấu hình nằm trong `experiments/config.py`. Mỗi cấu hình chạy **30 lần độc lập**.
 
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
+**Thực nghiệm A: tái lập số liệu đề cương**
 
-## Suggestions for a good README
+| Mã | Thuật toán | Hàm | D | N | T | Ghi chú | Tham chiếu |
+|---|---|---|---|---|---|---|---|
+| A1 | PSO | Ackley [-5,5] | 2 | 30 | 100 | tol=1e-7, v_max=0.5 | ~6.42e-7 |
+| A2 | WOA | F16 | 2 | 30 | 500 | b=1 | -1.0316 |
+| A3 | WOA | Sphere | 30 | 30 | 500 | b=1 | ~4.16e-37 |
+| A4 | PSO | Sphere | 30 | 30 | 500 | v_max=20 | ~0.55 |
 
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
+**Thực nghiệm B: so sánh PSO và WOA trong cùng điều kiện**
 
-## Name
-Choose a self-explaining name for your project.
+- 6 hàm: Sphere, Rosenbrock, Rastrigin, Ackley, Griewank, Schwefel.
+- D = 30, N = 30, T = 500. Hai thuật toán có cùng số lần đánh giá hàm: N·(T+1) = 15 030.
+- PSO dùng `v_max = 0.1·(ub − lb)` của từng hàm (xem mục 10).
 
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
+**Thực nghiệm C (tuỳ chọn, `--exp C`): ảnh hưởng của số chiều.** Giống B nhưng với D = 10, 30, 50.
 
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
+## 8. Các file kết quả (`results/`)
 
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
+| File | Nội dung |
+|---|---|
+| `raw/<exp>_<algo>_<func>_D<d>.csv` | Mỗi dòng là một lần chạy: `exp, algo, func, dim, run, seed, best_f, time_s, best_x` (`best_x` là các số cách nhau bởi dấu cách) |
+| `curves/<exp>_<algo>_<func>_D<d>.csv` | Ma trận 30 × T các đường hội tụ (cột `run`, `iter_1..iter_T`). Không commit vì nặng, sinh lại được |
+| `summary.csv`, `summary.md` | Best / Mean / Std / Worst / Mean time (s) theo (thực nghiệm, thuật toán, hàm, D). Bảng `.md` ghi số dạng khoa học để dán thẳng vào báo cáo |
+| `wilcoxon.csv` | Kiểm định Wilcoxon signed-rank PSO và WOA cho từng hàm ở B (và C nếu có chạy): p-value, kết luận, bên thắng |
+| `figures/hoi_tu_pso.png` | Đường hội tụ A1 (PSO, Ackley) |
+| `figures/hoi_tu_woa.png` | Đường hội tụ A2 (WOA, F16) |
+| `figures/hoi_tu_sphere.png` | Đường hội tụ A3 + A4 (WOA và PSO trên Sphere) |
+| `figures/hoi_tu_<exp>_<func>_D<d>.png` | Hội tụ trung bình 30 lần, PSO và WOA trên cùng hình |
+| `figures/boxplot_<exp>_<func>_D<d>.png` | Boxplot best_f của PSO và WOA |
+| `figures/so_chieu_C_<func>.png` | (C) best_f trung bình theo D |
 
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
+Hình lưu dạng PNG ở 150 dpi. Trục y dùng thang log khi mọi giá trị đều dương. Khi có giá trị
+bằng 0 (ví dụ WOA đạt đúng 0 trên Rastrigin, Griewank) hoặc giá trị âm (F16), trục y dùng
+thang tuyến tính.
 
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
+**Cách đọc `wilcoxon.csv`.** Kết luận viết theo góc nhìn **WOA so với PSO** ở mức α = 0.05:
 
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
+- `+`: WOA tốt hơn PSO có ý nghĩa thống kê
+- `−`: WOA kém hơn PSO có ý nghĩa thống kê
+- `≈`: không khác biệt có ý nghĩa
 
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
+Kết quả được ghép cặp theo seed. Nếu mọi hiệu bằng 0 (scipy sẽ báo lỗi) thì ghi `≈` với
+p = 1. Bên thắng xác định theo dấu trung vị của hiệu `PSO − WOA`.
 
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
+> Với `--quick` (5 lần chạy), p-value nhỏ nhất mà kiểm định Wilcoxon chính xác có thể đạt
+> là 2/2⁵ = 0.0625 > 0.05, nên mọi kết luận đều là `≈`. Muốn kết luận có ý nghĩa thì cần
+> chạy đủ 30 lần.
 
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
+## 9. Chạy test
 
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
+```bash
+pytest
+```
 
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
+Các test kiểm tra:
+- mỗi hàm benchmark trả đúng f* tại điểm tối ưu; F16 tại (0.0898, −0.7126) ≈ −1.0316;
+- cùng seed cho kết quả giống hệt nhau;
+- mọi vị trí luôn nằm trong biên (bounds vô hướng và theo từng chiều);
+- PSO và WOA trên Sphere (D=10, N=30, T=300) đều cho best_f < 1e-3;
+- `curve` có độ dài T và không tăng; dừng sớm (`tol`, `patience`) hoạt động đúng;
+- kiểm định Wilcoxon xử lý đúng trường hợp hai mảng giống hệt nhau.
 
-## License
-For open source projects, say how it is licensed.
+## 10. Các lựa chọn cài đặt
 
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+- **v_max theo miền (B, C):** PSO dùng `v_max = 0.1·(ub − lb)`, ví dụ Sphere là 20, Rastrigin
+  là 1.024, Griewank là 120. Nếu dùng chung `v_max = 0.5` cho mọi hàm thì PSO gần như không
+  di chuyển được trên các miền rộng như [-600, 600], và phép so sánh sẽ bất lợi cho PSO.
+  Hệ số 0.1 là lựa chọn phổ biến trong tài liệu. Riêng A1 và A4 giữ đúng v_max của đề cương.
+- **Schwefel 2.26 dạng dịch:** `f(x) = 418.9829·D − Σ xᵢ·sin(√|xᵢ|)`, để f* ≈ 0 thay vì
+  −418.9829·D. Nhờ vậy có thể so sánh và vẽ thang log như các hàm khác. Vì hằng số được làm
+  tròn đến 4 chữ số thập phân, giá trị tại điểm tối ưu xᵢ ≈ 420.9687 là khoảng 1.27e-5·D,
+  không đúng bằng 0.
+- **Seed:** lần chạy thứ k (k = 0, 1, …, 29) dùng seed = 2026 + k, tức seed 2026 đến 2055.
+  PSO và WOA dùng **cùng dãy seed**, và kiểm định Wilcoxon ghép cặp theo seed.
+- **Xử lý biên:** vị trí vượt biên được kẹp về biên gần nhất (`np.clip`) trước khi đánh giá.
+- **PSO:** r1, r2 rút ngẫu nhiên theo từng hạt và từng chiều. Vận tốc khởi tạo đều trong
+  [−v_max, v_max].
+- **WOA:** A, C và l là vô hướng cho mỗi cá voi ở mỗi vòng lặp (r1, r2 rút một lần cho mỗi
+  cá voi), giống mã MATLAB gốc của tác giả. `a = 2 − 2t/T` giảm tuyến tính từ 2 về 0;
+  `l ~ U[−1, 1]`; `p ~ U[0, 1]`.
+- **Ngân sách đánh giá:** cả hai thuật toán đánh giá N cá thể lúc khởi tạo và N cá thể mỗi
+  vòng, tổng cộng N·(T+1) lần.
+- **Std** trong bảng tóm tắt là độ lệch chuẩn mẫu (ddof = 1).
+
+## 11. Ghi chú về kết quả thực nghiệm A
+
+A1 và A2 khớp với đề cương. A3 và A4 cho kết quả **tốt hơn** đề cương nhiều bậc độ lớn.
+Phân tích chi tiết và script chẩn đoán nằm trong
+[`docs/phan_tich_sai_lech.md`](docs/phan_tich_sai_lech.md). Tóm tắt: không phát hiện lỗi
+cài đặt; cả hai con số tham chiếu đều khớp nếu số vòng lặp khoảng 200–250 thay vì 500.
