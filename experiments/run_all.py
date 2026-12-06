@@ -62,8 +62,8 @@ def _write_results_readme(path: Path) -> None:
 | `tables/summary_by_func.csv` | Best, mean, sample standard deviation, median fitness, and mean runtime by function and algorithm |
 | `tables/wilcoxon_input.csv` | Paired PSO/WOA fitness values for each function and run, ready for Wilcoxon signed-rank testing |
 | `tables/convergence_mean.csv` | Mean best-so-far fitness at each iteration across the 30 runs |
-| `figures/convergence_<Function>.png` | Mean convergence with mean ± standard deviation for PSO and WOA; logarithmic y-axis |
-| `figures/boxplot_all.png` | 2×3 comparison of the run-level best fitness distributions; logarithmic y-axes |
+| `figures/convergence_<Function>.png` | Mean convergence of PSO and WOA with the 25–75% interquartile band; logarithmic y-axis (symlog when values reach exactly 0) |
+| `figures/boxplot_all.png` | 2×3 comparison of the run-level best fitness distributions; logarithmic y-axes (symlog when values reach exactly 0) |
 | `README_results.md` | This configuration and file guide |
 
 ## Re-running
@@ -77,6 +77,26 @@ python experiments/run_all.py
     path.write_text(content, encoding="utf-8")
 
 
+def _set_log_scale(ax, values) -> None:
+    """Trục y thang log; nếu dữ liệu có giá trị 0 thì dùng symlog.
+
+    Trục log thuần không vẽ được giá trị 0 (ví dụ WOA đạt đúng 0 trên Rastrigin,
+    Griewank): điểm bị bỏ hoặc phải ép về một số rất nhỏ làm méo trục. Symlog giữ
+    một đoạn tuyến tính quanh 0 (ngưỡng = bậc của giá trị dương nhỏ nhất), phần còn
+    lại vẫn là thang log, nên 0 hiển thị đúng ở đáy trục với nhãn "0".
+    """
+    v = np.asarray(values, dtype=float).ravel()
+    v = v[np.isfinite(v)]
+    positive = v[v > 0]
+    if positive.size == v.size:
+        ax.set_yscale("log")
+        return
+    linthresh = 10.0 ** np.floor(np.log10(positive.min())) if positive.size else 1.0
+    ax.set_yscale("symlog", linthresh=linthresh, linscale=0.6)
+    # hạ đáy trục một chút để hộp / đường tại đúng 0 không bị đè lên trục x
+    ax.set_ylim(bottom=-0.35 * linthresh)
+
+
 def _plot_convergence(
     function: str,
     curves: dict[tuple[str, str], list[np.ndarray]],
@@ -85,20 +105,22 @@ def _plot_convergence(
     iterations = np.arange(1, MAX_ITER + 1)
     fig, ax = plt.subplots(figsize=(8, 5))
 
+    plotted = []
     for algorithm, color in (("PSO", "tab:blue"), ("WOA", "tab:orange")):
         values = np.asarray(curves[(function, algorithm)], dtype=float)
         mean = values.mean(axis=0)
-        std = values.std(axis=0, ddof=1)
-        lower = np.maximum(mean - std, np.finfo(float).tiny)
-        upper = np.maximum(mean + std, np.finfo(float).tiny)
-        ax.plot(iterations, np.maximum(mean, np.finfo(float).tiny),
-                label=algorithm, color=color)
-        ax.fill_between(iterations, lower, upper, color=color, alpha=0.2)
+        # Dải tứ phân vị 25–75% thay cho mean ± std: trên thang log, mean − std
+        # thường âm (phân phối lệch) nên dải ± std luôn kéo xuống đáy, không có ý nghĩa.
+        q25, q75 = np.percentile(values, [25, 75], axis=0)
+        ax.plot(iterations, mean, label=f"{algorithm} (mean)", color=color)
+        ax.fill_between(iterations, q25, q75, color=color, alpha=0.2,
+                        label=f"{algorithm} (IQR 25–75%)")
+        plotted.extend([mean, q25, q75])
 
     ax.set_title(f"{function} convergence")
     ax.set_xlabel("Iteration")
-    ax.set_ylabel("Best fitness (mean ± std)")
-    ax.set_yscale("log")
+    ax.set_ylabel("Best fitness")
+    _set_log_scale(ax, plotted)
     ax.grid(True, which="both", alpha=0.3)
     ax.legend()
     fig.tight_layout()
@@ -117,7 +139,12 @@ def _plot_boxplots(raw: pd.DataFrame, figures_dir: Path) -> None:
         ax.boxplot(data, tick_labels=list(ALGORITHMS))
         ax.set_title(function)
         ax.set_ylabel("Best fitness")
-        ax.set_yscale("log")
+        _set_log_scale(ax, np.concatenate(data))
+        for pos, values in enumerate(data, start=1):
+            if values.size and np.all(values == 0):
+                ax.annotate(f"= 0 ở cả {values.size} lần chạy", xy=(pos, 0),
+                            xytext=(0, 14), textcoords="offset points",
+                            ha="center", fontsize=9, color="tab:orange")
         ax.grid(True, which="both", axis="y", alpha=0.3)
 
     fig.tight_layout()
@@ -134,7 +161,7 @@ def _print_checklist() -> None:
     ]
     files.extend(
         (f"results/figures/convergence_{function}.png",
-         f"đồ thị hội tụ {function} (mean ± std)")
+         f"đồ thị hội tụ {function} (mean + IQR 25–75%)")
         for function, _ in FUNCTIONS
     )
     files.extend([
