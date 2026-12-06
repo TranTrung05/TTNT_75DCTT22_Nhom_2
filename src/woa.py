@@ -25,7 +25,7 @@ from src.utils import evaluate, make_rng, normalize_bounds, pad_curve
 
 def woa(func: Callable, dim: int, bounds, N: int = 30, T: int = 500, seed: int | None = None,
         b: float = 1.0, tol: float | None = None, patience: int | None = None,
-        callback: Callable | None = None):
+        callback: Callable | None = None, history: list | None = None):
     """Tối ưu (cực tiểu hoá) `func` bằng WOA.
 
     Tham số
@@ -39,6 +39,10 @@ def woa(func: Callable, dim: int, bounds, N: int = 30, T: int = 500, seed: int |
     tol      : (tuỳ chọn) dừng khi best < tol.
     patience : (tuỳ chọn) dừng khi best không cải thiện sau `patience` vòng liên tiếp.
     callback : (tuỳ chọn) gọi callback(t, X) ngay trước mỗi lần đánh giá quần thể.
+    history  : (tuỳ chọn) list rỗng; nếu truyền vào, mỗi vòng (kể cả lúc khởi tạo) được
+               ghi thêm một dict trạng thái {X, best, best_f, a, branch, target}, trong đó
+               branch[i] = 0 (bao vây), 1 (khám phá), 2 (xoắn ốc) và target[i] là điểm cá
+               voi i bám theo (X* hoặc X_rand). Không ảnh hưởng tới kết quả.
 
     Trả về
     ------
@@ -58,6 +62,9 @@ def woa(func: Callable, dim: int, bounds, N: int = 30, T: int = 500, seed: int |
 
     curve: list[float] = []
     no_improve = 0
+    if history is not None:
+        history.append({"X": X.copy(), "best": best_x.copy(), "best_f": best_f, "a": 2.0,
+                        "branch": np.full(N, -1), "target": np.repeat(best_x[None], N, 0)})
 
     for t in range(T):
         # a giảm tuyến tính từ 2 về 0 theo vòng lặp
@@ -96,6 +103,11 @@ def woa(func: Callable, dim: int, bounds, N: int = 30, T: int = 500, seed: int |
         X_spiral = D_prime * np.exp(b * l) * np.cos(2.0 * np.pi * l) + best_x
         X_new[spiral] = X_spiral[spiral]
 
+        if history is not None:
+            # Điểm mà mỗi cá voi bám theo ở vòng này (X* cũ hoặc cá voi ngẫu nhiên)
+            branch = np.where(encircle, 0, np.where(explore, 1, 2))
+            target = np.where(explore[:, None], X_rand, best_x)
+
         # Kẹp vị trí trong biên trước khi đánh giá
         X = np.clip(X_new, lb, ub)
         if callback is not None:
@@ -112,6 +124,9 @@ def woa(func: Callable, dim: int, bounds, N: int = 30, T: int = 500, seed: int |
             no_improve += 1
 
         curve.append(best_f)
+        if history is not None:
+            history.append({"X": X.copy(), "best": best_x.copy(), "best_f": best_f, "a": a,
+                            "branch": branch, "target": target})
 
         if tol is not None and best_f < tol:
             break

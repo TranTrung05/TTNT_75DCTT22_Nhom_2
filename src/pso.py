@@ -19,7 +19,7 @@ from src.utils import evaluate, make_rng, normalize_bounds, pad_curve
 def pso(func: Callable, dim: int, bounds, N: int = 30, T: int = 100, seed: int | None = None,
         w: float = 0.7, c1: float = 1.5, c2: float = 1.5, v_max=0.5,
         tol: float | None = None, patience: int | None = None,
-        callback: Callable | None = None):
+        callback: Callable | None = None, history: list | None = None):
     """Tối ưu (cực tiểu hoá) `func` bằng PSO.
 
     Tham số
@@ -35,6 +35,9 @@ def pso(func: Callable, dim: int, bounds, N: int = 30, T: int = 100, seed: int |
     patience : (tuỳ chọn) dừng khi gBest không cải thiện sau `patience` vòng liên tiếp.
     callback : (tuỳ chọn) gọi callback(t, X) ngay trước mỗi lần đánh giá quần thể
                (dùng cho test kiểm tra biên).
+    history  : (tuỳ chọn) list rỗng; nếu truyền vào, mỗi vòng (kể cả lúc khởi tạo) được
+               ghi thêm một dict trạng thái {X, V, pbest, gbest, gbest_f, n_improved}
+               (dùng cho app mô phỏng). Không ảnh hưởng tới kết quả hay dãy số ngẫu nhiên.
 
     Trả về
     ------
@@ -62,6 +65,9 @@ def pso(func: Callable, dim: int, bounds, N: int = 30, T: int = 100, seed: int |
 
     curve: list[float] = []
     no_improve = 0  # số vòng liên tiếp gBest không cải thiện
+    if history is not None:
+        history.append({"X": X.copy(), "V": V.copy(), "pbest": pbest_x.copy(),
+                        "gbest": gbest_x.copy(), "gbest_f": gbest_f, "n_improved": 0})
 
     for t in range(T):
         # --- Cập nhật vận tốc (r1, r2 ngẫu nhiên theo từng hạt và từng chiều)
@@ -91,6 +97,10 @@ def pso(func: Callable, dim: int, bounds, N: int = 30, T: int = 100, seed: int |
             no_improve += 1
 
         curve.append(gbest_f)
+        if history is not None:
+            history.append({"X": X.copy(), "V": V.copy(), "pbest": pbest_x.copy(),
+                            "gbest": gbest_x.copy(), "gbest_f": gbest_f,
+                            "n_improved": int(np.sum(improved))})
 
         # --- Điều kiện dừng sớm (tuỳ chọn)
         if tol is not None and gbest_f < tol:

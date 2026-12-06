@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    color: #1e293b; background: transparent; font-size: 13px;
+  }
+  .controls {
+    display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+    background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 8px;
+    padding: 7px 10px; margin-bottom: 10px;
+  }
+  button {
+    font: inherit; font-weight: 600; padding: 5px 11px; cursor: pointer;
+    border: 1px solid #94a3b8; border-radius: 6px; background: #fff; color: #1e293b;
+  }
+  button:hover { background: #e2e8f0; }
+  button.primary { background: #2563eb; border-color: #1d4ed8; color: #fff; min-width: 96px; }
+  button.primary:hover { background: #1d4ed8; }
+  select { font: inherit; padding: 4px 6px; border: 1px solid #94a3b8; border-radius: 6px; }
+  input[type=range] { flex: 1; min-width: 160px; accent-color: #2563eb; }
+  .badge {
+    font-variant-numeric: tabular-nums; font-weight: 700; min-width: 84px; text-align: center;
+    background: #0f172a; color: #e2e8f0; border-radius: 6px; padding: 4px 8px;
+  }
+  .grid { display: grid; grid-template-columns: 1.15fr 1fr; gap: 12px; align-items: start; }
+  .panel { background: #fff; border: 1px solid #cbd5e1; border-radius: 10px; padding: 10px; }
+  .panel h3 {
+    font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: #475569;
+    margin-bottom: 6px; display: flex; justify-content: space-between;
+  }
+  canvas { display: block; width: 100%; height: auto; border-radius: 6px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 7px; font-size: 12px; }
+  .legend span { display: inline-flex; align-items: center; gap: 5px; }
+  .dot { width: 11px; height: 11px; border-radius: 50%; display: inline-block; border: 1px solid #0f172a; }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; }
+  .stat { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 6px 9px; }
+  .stat .k { font-size: 11px; color: #64748b; text-transform: uppercase; letter-spacing: .04em; }
+  .stat .v { font-size: 19px; font-weight: 700; font-variant-numeric: tabular-nums; color: #0f172a; }
+  .log {
+    background: #fffbeb; border: 1px solid #fcd34d; border-radius: 8px; padding: 8px 10px;
+    line-height: 1.45; min-height: 64px; margin-bottom: 8px;
+  }
+</style>
+</head>
+<body>
+<div class="controls">
+  <button id="bFirst" title="Về vòng 0">⏮</button>
+  <button id="bPrev" title="Lùi 1 vòng">◀</button>
+  <button id="bPlay" class="primary">▶ Phát</button>
+  <button id="bNext" title="Tiến 1 vòng">▶︎|</button>
+  <button id="bLast" title="Tới vòng cuối">⏭</button>
+  <select id="speed" title="Tốc độ">
+    <option value="2">Chậm</option>
+    <option value="5" selected>Vừa</option>
+    <option value="12">Nhanh</option>
+    <option value="30">Rất nhanh</option>
+  </select>
+  <input type="range" id="slider" min="0" step="0.01" value="0" />
+  <span class="badge" id="badge">0 / 0</span>
+</div>
+
+<div class="grid">
+  <div class="panel">
+    <h3><span>Không gian tìm kiếm</span><span id="bestTag"></span></h3>
+    <canvas id="map" width="620" height="560"></canvas>
+    <div class="legend" id="legend"></div>
+  </div>
+  <div class="panel">
+    <h3><span id="stateTitle">Trạng thái</span><span id="algoTag"></span></h3>
+    <div class="stats">
+      <div class="stat"><div class="k">Best f</div><div class="v" id="sBest">–</div></div>
+      <div class="stat"><div class="k">Sai số f − f*</div><div class="v" id="sGap">–</div></div>
+      <div class="stat"><div class="k" id="s3k">–</div><div class="v" id="s3v">–</div></div>
+      <div class="stat"><div class="k" id="s4k">–</div><div class="v" id="s4v">–</div></div>
+    </div>
+    <div class="log" id="log"></div>
+    <canvas id="conv" width="460" height="250"></canvas>
+  </div>
+</div>
+
+<script>
+const D = __PAYLOAD__;
+const isPSO = D.algo === "pso";
+const COL = {
+  particle: "#2563eb", best: "#facc15", optimum: "#dc2626", pbest: "#1e3a8a",
+  branch: ["#0d9488", "#9333ea", "#ea580c"], init: "#64748b",
+  curve: isPSO ? "#2563eb" : "#0d9488", other: "#94a3b8",
+};
+
+const map = document.getElementById("map"), mc = map.getContext("2d");
+const conv = document.getElementById("conv"), cc = conv.getContext("2d");
+const slider = document.getElementById("slider");
+slider.max = D.T;
+
+const legend = document.getElementById("legend");
+const sw = (c, t, ring) => `<span><i class="dot" style="background:${c};${ring ? "border-color:" + ring : ""}"></i>${t}</span>`;
+legend.innerHTML = (isPSO
+  ? sw(COL.particle, "Hạt") + sw("#fff", "pBest", COL.pbest) + sw(COL.best, "gBest")
+  : sw(COL.branch[0], "Bao vây") + sw(COL.branch[1], "Khám phá") + sw(COL.branch[2], "Xoắn ốc")
+    + sw(COL.best, "Con mồi X*"))
+  + `<span><b style="color:${COL.optimum}">✕</b> Tối ưu thật</span>`;
+document.getElementById("algoTag").textContent = isPSO ? "PSO" : "WOA";
+document.getElementById("s3k").textContent = isPSO ? "Hạt cải thiện pBest" : "Tham số a";
+document.getElementById("s4k").textContent = isPSO ? "Toạ độ gBest" : "Bao vây / KP / Xoắn";
+
+// ---- toạ độ ----------------------------------------------------------------
+const P = { l: 52, r: 14, t: 12, b: 34 };
+const PW = map.width - P.l - P.r, PH = map.height - P.t - P.b;
+const sx = x => P.l + (x - D.lb[0]) / (D.ub[0] - D.lb[0]) * PW;
+const sy = y => P.t + PH - (y - D.lb[1]) / (D.ub[1] - D.lb[1]) * PH;
+const lerp = (a, b, t) => a + (b - a) * t;
+const ease = t => t * t * (3 - 2 * t);
+const fmt = v => {
+  if (!isFinite(v)) return String(v);
+  const a = Math.abs(v);
+  return a !== 0 && (a < 1e-3 || a >= 1e5) ? v.toExponential(3) : v.toFixed(5).replace(/\.?0+$/, "") || "0";
+};
+
+const terrain = new Image();
+let terrainReady = false;
+terrain.onload = () => { terrainReady = true; render(pos); };
+terrain.src = D.terrain;
+
+function dot(x, y, r, fill, stroke = "#0f172a", lw = 1.2) {
+  mc.beginPath(); mc.arc(x, y, r, 0, Math.PI * 2);
+  mc.fillStyle = fill; mc.fill();
+  if (stroke) { mc.lineWidth = lw; mc.strokeStyle = stroke; mc.stroke(); }
+}
+function star(x, y, r, fill) {
+  mc.beginPath();
+  for (let k = 0; k < 10; k++) {
+    const rr = k % 2 ? r * 0.45 : r, ang = -Math.PI / 2 + k * Math.PI / 5;
+    mc.lineTo(x + rr * Math.cos(ang), y + rr * Math.sin(ang));
+  }
+  mc.closePath(); mc.fillStyle = fill; mc.fill();
+  mc.lineWidth = 1.5; mc.strokeStyle = "#0f172a"; mc.stroke();
+}
+function arrow(x1, y1, x2, y2, color) {
+  const dx = x2 - x1, dy = y2 - y1, L = Math.hypot(dx, dy);
+  if (L < 4) return;
+  const a = Math.atan2(dy, dx), h = Math.min(7, L * 0.4);
+  mc.strokeStyle = color; mc.fillStyle = color; mc.lineWidth = 1.4;
+  mc.beginPath(); mc.moveTo(x1, y1); mc.lineTo(x2, y2); mc.stroke();
+  mc.beginPath(); mc.moveTo(x2, y2);
+  mc.lineTo(x2 - h * Math.cos(a - 0.45), y2 - h * Math.sin(a - 0.45));
+  mc.lineTo(x2 - h * Math.cos(a + 0.45), y2 - h * Math.sin(a + 0.45));
+  mc.closePath(); mc.fill();
+}
+
+// ---- bản đồ ----------------------------------------------------------------
+function drawMap(p) {
+  const i0 = Math.min(D.T, Math.floor(p)), i1 = Math.min(D.T, i0 + 1);
+  const t = ease(p - i0);
+  const f0 = D.frames[i0], f1 = D.frames[i1];
+  const moving = p - i0 > 1e-6;
+  const cf = moving ? f1 : f0;           // vòng có bước di chuyển đang hiển thị
+
+  mc.clearRect(0, 0, map.width, map.height);
+  mc.fillStyle = "#fff"; mc.fillRect(0, 0, map.width, map.height);
+  if (terrainReady) { mc.imageSmoothingEnabled = true; mc.drawImage(terrain, P.l, P.t, PW, PH); }
+
+  // lưới + nhãn trục
+  mc.font = "11px 'Segoe UI', sans-serif"; mc.fillStyle = "#334155";
+  mc.strokeStyle = "rgba(15,23,42,0.12)"; mc.lineWidth = 1;
+  for (let k = 0; k <= 4; k++) {
+    const fr = k / 4, gx = P.l + fr * PW, gy = P.t + fr * PH;
+    mc.beginPath(); mc.moveTo(gx, P.t); mc.lineTo(gx, P.t + PH); mc.stroke();
+    mc.beginPath(); mc.moveTo(P.l, gy); mc.lineTo(P.l + PW, gy); mc.stroke();
+    mc.textAlign = "center";
+    mc.fillText(fmt(D.lb[0] + fr * (D.ub[0] - D.lb[0])), gx, P.t + PH + 15);
+    mc.textAlign = "right";
+    mc.fillText(fmt(D.ub[1] - fr * (D.ub[1] - D.lb[1])), P.l - 6, gy + 4);
+  }
+  mc.textAlign = "center"; mc.fillText("x₁", P.l + PW / 2, map.height - 4);
+  mc.save(); mc.translate(12, P.t + PH / 2); mc.rotate(-Math.PI / 2); mc.fillText("x₂", 0, 0); mc.restore();
+  mc.strokeStyle = "#0f172a"; mc.lineWidth = 1.5; mc.strokeRect(P.l, P.t, PW, PH);
+
+  mc.save(); mc.beginPath(); mc.rect(P.l, P.t, PW, PH); mc.clip();
+
+  // tối ưu thật
+  const ox = sx(D.optimum[0]), oy = sy(D.optimum[1]);
+  mc.lineCap = "round";
+  for (const [w, c] of [[5, "#fff"], [2.5, COL.optimum]]) {
+    mc.lineWidth = w; mc.strokeStyle = c; mc.beginPath();
+    mc.moveTo(ox - 7, oy - 7); mc.lineTo(ox + 7, oy + 7);
+    mc.moveTo(ox + 7, oy - 7); mc.lineTo(ox - 7, oy + 7); mc.stroke();
+  }
+  mc.lineCap = "butt";
+
+  const n = f0.X.length;
+  const pts = f0.X.map((a, k) => [lerp(a[0], f1.X[k][0], t), lerp(a[1], f1.X[k][1], t)]);
+
+  if (isPSO) {
+    if (D.showExtra) {
+      const pb = (moving && t > 0.5 ? f1 : f0).pbest;
+      mc.setLineDash([2, 3]); mc.strokeStyle = "rgba(30,58,138,0.35)"; mc.lineWidth = 1;
+      for (let k = 0; k < n; k++) {
+        mc.beginPath(); mc.moveTo(sx(pts[k][0]), sy(pts[k][1])); mc.lineTo(sx(pb[k][0]), sy(pb[k][1])); mc.stroke();
+      }
+      mc.setLineDash([]);
+      for (const q of pb) dot(sx(q[0]), sy(q[1]), 3, "#fff", COL.pbest, 1.4);
+    }
+    if (D.showGuides && moving) {
+      for (let k = 0; k < n; k++)
+        arrow(sx(f0.X[k][0]), sy(f0.X[k][1]), sx(f1.X[k][0]), sy(f1.X[k][1]), "rgba(37,99,235,0.55)");
+    }
+    for (const q of pts) dot(sx(q[0]), sy(q[1]), 4.5, COL.particle);
+  } else {
+    if (D.showExtra) {
+      const from = Math.max(0, i0 - 4);
+      mc.lineWidth = 1;
+      for (let k = 0; k < n; k++) {
+        mc.strokeStyle = "rgba(15,23,42,0.18)"; mc.beginPath();
+        for (let j = from; j <= i0; j++) {
+          const q = D.frames[j].X[k];
+          j === from ? mc.moveTo(sx(q[0]), sy(q[1])) : mc.lineTo(sx(q[0]), sy(q[1]));
+        }
+        mc.lineTo(sx(pts[k][0]), sy(pts[k][1])); mc.stroke();
+      }
+    }
+    if (D.showGuides && cf.branch[0] >= 0) {
+      mc.setLineDash([4, 4]); mc.lineWidth = 1.1;
+      for (let k = 0; k < n; k++) {
+        const b = cf.branch[k], tg = cf.target[k];
+        mc.strokeStyle = COL.branch[b] + "99";
+        mc.beginPath(); mc.moveTo(sx(pts[k][0]), sy(pts[k][1])); mc.lineTo(sx(tg[0]), sy(tg[1])); mc.stroke();
+      }
+      mc.setLineDash([]);
+    }
+    for (let k = 0; k < n; k++) {
+      const b = cf.branch[k];
+      dot(sx(pts[k][0]), sy(pts[k][1]), 4.8, b >= 0 ? COL.branch[b] : COL.init);
+    }
+  }
+
+  const bx = lerp(f0.best[0], f1.best[0], t), by = lerp(f0.best[1], f1.best[1], t);
+  star(sx(bx), sy(by), 10, COL.best);
+  mc.restore();
+}
+
+// ---- đường hội tụ ----------------------------------------------------------
+const gapLog = v => Math.log10(Math.max(v - D.fOpt, 1e-20));
+function drawConv(step) {
+  const W = conv.width, H = conv.height, p = { l: 54, r: 12, t: 26, b: 30 };
+  const cw = W - p.l - p.r, ch = H - p.t - p.b;
+  cc.clearRect(0, 0, W, H); cc.fillStyle = "#fff"; cc.fillRect(0, 0, W, H);
+
+  const series = [D.curve.map(gapLog)];
+  if (D.otherCurve) series.push(D.otherCurve.map(gapLog));
+  let lo = Math.min(...series.flat()), hi = Math.max(...series.flat());
+  if (hi - lo < 1e-9) { hi += 1; lo -= 1; }
+  const pad = (hi - lo) * 0.06; lo -= pad; hi += pad;
+  const gx = i => p.l + i / Math.max(1, D.T) * cw;
+  const gy = v => p.t + ch - (v - lo) / (hi - lo) * ch;
+
+  cc.font = "600 11px 'Segoe UI', sans-serif"; cc.fillStyle = "#475569"; cc.textAlign = "left";
+  cc.fillText("Sai số f − f* (thang log₁₀)", p.l, 15);
+  cc.font = "10.5px 'Segoe UI', sans-serif";
+  cc.strokeStyle = "rgba(100,116,139,0.25)"; cc.lineWidth = 1;
+  for (let k = 0; k <= 4; k++) {
+    const v = hi - k / 4 * (hi - lo), y = p.t + k / 4 * ch;
+    cc.beginPath(); cc.moveTo(p.l, y); cc.lineTo(p.l + cw, y); cc.stroke();
+    cc.textAlign = "right"; cc.fillText("1e" + v.toFixed(0), p.l - 6, y + 3);
+  }
+  cc.textAlign = "center"; cc.fillText("Vòng lặp", p.l + cw / 2, H - 6);
+  cc.strokeStyle = "#0f172a"; cc.strokeRect(p.l, p.t, cw, ch);
+
+  const line = (arr, upto, color, width, dash) => {
+    cc.strokeStyle = color; cc.lineWidth = width; cc.setLineDash(dash || []);
+    cc.beginPath();
+    for (let i = 0; i <= upto; i++) i ? cc.lineTo(gx(i), gy(arr[i])) : cc.moveTo(gx(i), gy(arr[i]));
+    cc.stroke(); cc.setLineDash([]);
+  };
+  if (series[1]) line(series[1], D.T, COL.other, 1.8, [5, 4]);
+  line(series[0], D.T, "rgba(148,163,184,0.35)", 1.5);
+  line(series[0], step, COL.curve, 2.6);
+  cc.beginPath(); cc.arc(gx(step), gy(series[0][step]), 4.5, 0, Math.PI * 2);
+  cc.fillStyle = COL.curve; cc.fill(); cc.strokeStyle = "#0f172a"; cc.stroke();
+
+  // chú giải: căn phải trên dòng tiêu đề, không đè lên dữ liệu
+  cc.font = "600 11px 'Segoe UI', sans-serif"; cc.textAlign = "left";
+  const items = [[COL.curve, isPSO ? "PSO" : "WOA", []]];
+  if (D.otherCurve) items.push([COL.other, D.otherAlgo + " (cùng seed)", [4, 3]]);
+  let x = W - p.r;
+  for (let k = items.length - 1; k >= 0; k--) {
+    const [c, label, dash] = items[k];
+    x -= cc.measureText(label).width;
+    cc.fillStyle = "#0f172a"; cc.fillText(label, x, 15);
+    x -= 22;
+    cc.strokeStyle = c; cc.lineWidth = 2.5; cc.setLineDash(dash);
+    cc.beginPath(); cc.moveTo(x, 11); cc.lineTo(x + 17, 11); cc.stroke(); cc.setLineDash([]);
+    x -= 12;
+  }
+}
+
+// ---- bảng trạng thái ---------------------------------------------------------
+let lastStep = -1;
+function updatePanel(step) {
+  if (step === lastStep) return;
+  lastStep = step;
+  const f = D.frames[step];
+  document.getElementById("badge").textContent = `${step} / ${D.T}`;
+  document.getElementById("stateTitle").textContent = `Trạng thái vòng ${step}`;
+  document.getElementById("bestTag").textContent = `best f = ${fmt(f.f)}`;
+  document.getElementById("sBest").textContent = fmt(f.f);
+  document.getElementById("sGap").textContent = fmt(Math.max(0, f.f - D.fOpt));
+  if (isPSO) {
+    document.getElementById("s3v").textContent = step ? `${f.nImp} / ${f.X.length}` : "–";
+    document.getElementById("s4v").textContent = `(${fmt(f.best[0])}, ${fmt(f.best[1])})`;
+  } else {
+    document.getElementById("s3v").textContent = f.a.toFixed(3);
+    document.getElementById("s4v").textContent = step ? f.counts.join(" / ") : "–";
+  }
+  document.getElementById("log").innerHTML = `<b>Vòng ${step}.</b> ${f.note}`;
+  drawConv(step);
+}
+
+let pos = 0, playing = false, last = 0;
+function render(p) {
+  pos = Math.max(0, Math.min(D.T, p));
+  slider.value = pos;
+  drawMap(pos);
+  updatePanel(Math.round(pos));
+}
+function setPlaying(on) {
+  playing = on;
+  document.getElementById("bPlay").textContent = on ? "⏸ Dừng" : "▶ Phát";
+  if (on) {
+    if (pos >= D.T - 1e-6) pos = 0;
+    last = performance.now();
+    requestAnimationFrame(tick);
+  }
+}
+function tick(now) {
+  if (!playing) return;
+  const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  const next = pos + dt * parseFloat(document.getElementById("speed").value);
+  if (next >= D.T) { render(D.T); setPlaying(false); return; }
+  render(next);
+  requestAnimationFrame(tick);
+}
+const stepTo = v => { setPlaying(false); render(v); };
+document.getElementById("bPlay").onclick = () => setPlaying(!playing);
+document.getElementById("bFirst").onclick = () => stepTo(0);
+document.getElementById("bLast").onclick = () => stepTo(D.T);
+document.getElementById("bPrev").onclick = () => stepTo(Math.round(pos) - 1);
+document.getElementById("bNext").onclick = () => stepTo(Math.round(pos) + 1);
+slider.oninput = e => stepTo(parseFloat(e.target.value));
+render(0);
+</script>
+</body>
+</html>

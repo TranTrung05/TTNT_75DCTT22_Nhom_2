@@ -87,3 +87,18 @@ def test_non_vectorized_function_supported():
 
     _, best_f, curve = pso(f, 3, (-1, 1), N=10, T=20, seed=0)
     assert len(curve) == 20 and best_f >= 0
+
+
+@pytest.mark.parametrize("algo", ALGOS)
+def test_history_does_not_change_result(algo):
+    """Ghi history (cho app mô phỏng) không được làm thay đổi kết quả hay dãy ngẫu nhiên."""
+    f = ALGOS[algo]
+    hist = []
+    r1 = f(rastrigin, 2, (-5.12, 5.12), N=15, T=40, seed=7)
+    r2 = f(rastrigin, 2, (-5.12, 5.12), N=15, T=40, seed=7, history=hist)
+    np.testing.assert_array_equal(r1[0], r2[0])
+    assert r1[2] == r2[2]
+    assert len(hist) == 41                       # khởi tạo + 40 vòng
+    assert all(h["X"].shape == (15, 2) for h in hist)
+    key = "gbest_f" if algo == "pso" else "best_f"
+    assert [h[key] for h in hist[1:]] == r2[2]   # khớp với curve
