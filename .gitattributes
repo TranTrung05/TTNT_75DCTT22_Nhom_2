@@ -1,0 +1,3 @@
+# Giữ đúng kiểu xuống dòng cho script chạy app
+*.bat text eol=crlf
+*.sh  text eol=lf

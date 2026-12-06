@@ -40,11 +40,16 @@ pip install -r requirements.txt
 | `python main.py --quick` | Kiểm tra nhanh: 5 lần chạy, T = 100 |
 | `python main.py --out ket_qua` | Ghi kết quả vào thư mục khác (mặc định `results/`) |
 
-**App mô phỏng trực quan** (cần `streamlit`):
+**App mô phỏng trực quan.** Cách nhanh nhất là dùng script chạy sẵn. Lần đầu, script tự tạo
+`.venv` và cài thư viện; các lần sau mở app ngay:
 
-```bash
-streamlit run app.py
-```
+| Hệ điều hành | Lệnh |
+|---|---|
+| Windows | nháy đúp `run_app.bat`, hoặc gõ `run_app.bat` trong cmd / PowerShell |
+| Linux / macOS / Git Bash | `./run_app.sh` |
+
+Có thể truyền thêm tham số cho Streamlit, ví dụ `run_app.bat --server.port 8600`. Nếu đã
+có sẵn môi trường thì chạy trực tiếp `streamlit run app.py`.
 
 App chạy PSO hoặc WOA trên một hàm 2 chiều và phát lại từng vòng lặp trên bản đồ địa hình:
 hạt / cá voi di chuyển, pBest, gBest / con mồi X*, nhánh của WOA (bao vây, khám phá, xoắn
@@ -62,6 +67,7 @@ Thời gian tham khảo trên laptop: `python main.py` khoảng 1 phút, `--quic
 .
 ├── main.py                 # điểm chạy duy nhất (CLI)
 ├── app.py                  # app mô phỏng trực quan (streamlit run app.py)
+├── run_app.bat / run_app.sh  # script chạy app (tự tạo .venv, cài thư viện)
 ├── ui/simulator.html       # hoạt ảnh canvas dùng trong app.py
 ├── requirements.txt
 ├── pytest.ini

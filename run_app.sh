@@ -4,6 +4,7 @@
 # Tham số thêm được chuyển cho streamlit, ví dụ: ./run_app.sh --server.port 8600
 set -euo pipefail
 cd "$(dirname "$0")"
+export PYTHONUTF8=1 PYTHONIOENCODING=utf-8   # in được tiếng Việt / Unicode ra console
 
 if [ -x .venv/Scripts/python.exe ]; then
     PY=.venv/Scripts/python.exe          # venv tạo trên Windows (Git Bash)
@@ -20,5 +21,5 @@ if ! "$PY" -c "import streamlit, scipy, pandas, matplotlib" >/dev/null 2>&1; the
     "$PY" -m pip install -r requirements.txt
 fi
 
-echo "Đang mở app tại http://localhost:8501  (Ctrl+C để dừng)"
+echo "Đang khởi động app, địa chỉ sẽ hiện bên dưới (Ctrl+C để dừng)"
 exec "$PY" -m streamlit run app.py "$@"
