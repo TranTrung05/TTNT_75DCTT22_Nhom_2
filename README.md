@@ -30,16 +30,28 @@ pip install -r requirements.txt
 
 | Lệnh | Ý nghĩa |
 |---|---|
-| `python main.py` | Chạy thực nghiệm A + B (30 lần/cấu hình), thống kê, vẽ hình |
+| `python main.py` | Chạy thực nghiệm A + B + D (30 lần/cấu hình), thống kê, vẽ hình |
 | `python main.py --exp A` | Chỉ thực nghiệm A (tái lập số liệu đề cương) |
 | `python main.py --exp B` | Chỉ thực nghiệm B (so sánh PSO và WOA) |
 | `python main.py --exp C` | Chỉ thực nghiệm C (ảnh hưởng số chiều D = 10, 30, 50) |
-| `python main.py --exp all` | A + B + C |
+| `python main.py --exp D` | Chỉ thực nghiệm D (B với nghiệm tối ưu bị dời khỏi tâm) |
+| `python main.py --exp all` | A + B + C + D |
 | `python main.py --runs 50` | Đổi số lần chạy độc lập |
 | `python main.py --quick` | Kiểm tra nhanh: 5 lần chạy, T = 100 |
 | `python main.py --out ket_qua` | Ghi kết quả vào thư mục khác (mặc định `results/`) |
 
-Thời gian tham khảo trên laptop: `python main.py` khoảng 30 giây, `--quick` khoảng 5 giây.
+**App mô phỏng trực quan** (cần `streamlit`):
+
+```bash
+streamlit run app.py
+```
+
+App chạy PSO hoặc WOA trên một hàm 2 chiều và phát lại từng vòng lặp trên bản đồ địa hình:
+hạt / cá voi di chuyển, pBest, gBest / con mồi X*, nhánh của WOA (bao vây, khám phá, xoắn
+ốc), đường hội tụ so với thuật toán còn lại (cùng seed). Tuỳ chọn **Dời nghiệm tối ưu khỏi
+tâm** dịch nghiệm tối ưu ra khỏi gốc toạ độ / đường chéo để kiểm tra thiên lệch về tâm.
+
+Thời gian tham khảo trên laptop: `python main.py` khoảng 1 phút, `--quick` khoảng 5 giây.
 
 > Mỗi lần chạy sẽ ghi đè `summary.*` và `wilcoxon.csv` trong thư mục `--out` bằng kết quả
 > của các thực nghiệm vừa chạy. Muốn giữ kết quả C riêng thì dùng `--exp C --out results_C`.
@@ -49,6 +61,8 @@ Thời gian tham khảo trên laptop: `python main.py` khoảng 30 giây, `--qui
 ```
 .
 ├── main.py                 # điểm chạy duy nhất (CLI)
+├── app.py                  # app mô phỏng trực quan (streamlit run app.py)
+├── ui/simulator.html       # hoạt ảnh canvas dùng trong app.py
 ├── requirements.txt
 ├── pytest.ini
 ├── src/
@@ -64,6 +78,7 @@ Thời gian tham khảo trên laptop: `python main.py` khoảng 30 giây, `--qui
 ├── results/                # sinh tự động
 ├── docs/
 │   ├── phan_tich_sai_lech.md   # phân tích độ lệch A3/A4 so với đề cương
+│   ├── thien_lech_ve_tam.md    # thực nghiệm D: thiên lệch về tâm của WOA
 │   └── chan_doan_A3_A4.py      # script chẩn đoán đi kèm
 └── tests/                  # test pytest
 ```
@@ -101,6 +116,9 @@ best_x, best_f, curve = woa(sphere, dim=10, bounds=(-100, 100), N=30, T=300, see
 | Schwefel 2.26 (dạng dịch) | [-500, 500] | 30 | ≈ 0 | đa đỉnh |
 | F16 Six-hump camel | [-5, 5] | 2 (cố định) | -1.0316285 | đa đỉnh |
 
+Mỗi hàm trừ F16 có thêm bản **`<tên>_shift`** (dùng trong thực nghiệm D) với nghiệm tối ưu
+bị dời khỏi gốc toạ độ / đường chéo, f* giữ nguyên. Xem mục 11.
+
 ## 7. Cấu hình thực nghiệm
 
 Mọi cấu hình nằm trong `experiments/config.py`. Mỗi cấu hình chạy **30 lần độc lập**.
@@ -122,6 +140,10 @@ Mọi cấu hình nằm trong `experiments/config.py`. Mỗi cấu hình chạy 
 
 **Thực nghiệm C (tuỳ chọn, `--exp C`): ảnh hưởng của số chiều.** Giống B nhưng với D = 10, 30, 50.
 
+**Thực nghiệm D: dời nghiệm tối ưu khỏi tâm.** Giống hệt B (cùng D, N, T, seed, v_max)
+nhưng dùng 6 hàm `*_shift`. Mục đích là kiểm tra kết quả của B có phụ thuộc vào việc nghiệm
+tối ưu nằm ở gốc toạ độ hay không.
+
 ## 8. Các file kết quả (`results/`)
 
 | File | Nội dung |
@@ -129,7 +151,7 @@ Mọi cấu hình nằm trong `experiments/config.py`. Mỗi cấu hình chạy 
 | `raw/<exp>_<algo>_<func>_D<d>.csv` | Mỗi dòng là một lần chạy: `exp, algo, func, dim, run, seed, best_f, time_s, best_x` (`best_x` là các số cách nhau bởi dấu cách) |
 | `curves/<exp>_<algo>_<func>_D<d>.csv` | Ma trận 30 × T các đường hội tụ (cột `run`, `iter_1..iter_T`). Không commit vì nặng, sinh lại được |
 | `summary.csv`, `summary.md` | Best / Mean / Std / Worst / Mean time (s) theo (thực nghiệm, thuật toán, hàm, D). Bảng `.md` ghi số dạng khoa học để dán thẳng vào báo cáo |
-| `wilcoxon.csv` | Kiểm định Wilcoxon signed-rank PSO và WOA cho từng hàm ở B (và C nếu có chạy): p-value, kết luận, bên thắng |
+| `wilcoxon.csv` | Kiểm định Wilcoxon signed-rank PSO và WOA cho từng hàm ở B, D (và C nếu có chạy): p-value, kết luận, bên thắng |
 | `figures/hoi_tu_pso.png` | Đường hội tụ A1 (PSO, Ackley) |
 | `figures/hoi_tu_woa.png` | Đường hội tụ A2 (WOA, F16) |
 | `figures/hoi_tu_sphere.png` | Đường hội tụ A3 + A4 (WOA và PSO trên Sphere) |
@@ -196,3 +218,17 @@ A1 và A2 khớp với đề cương. A3 và A4 cho kết quả **tốt hơn** �
 Phân tích chi tiết và script chẩn đoán nằm trong
 [`docs/phan_tich_sai_lech.md`](docs/phan_tich_sai_lech.md). Tóm tắt: không phát hiện lỗi
 cài đặt; cả hai con số tham chiếu đều khớp nếu số vòng lặp khoảng 200–250 thay vì 500.
+
+## 12. Thực nghiệm D: kết quả của B phụ thuộc vào vị trí nghiệm tối ưu
+
+| | Sphere | Rosenbrock | Rastrigin | Ackley | Griewank | Schwefel |
+|---|---|---|---|---|---|---|
+| **B** (tối ưu ở tâm / đường chéo) | WOA | WOA | WOA | WOA | WOA | WOA |
+| **D** (tối ưu bị dời) | PSO | PSO | PSO | PSO | PSO | PSO |
+
+(Bên thắng có ý nghĩa thống kê theo Wilcoxon, α = 0.05, 30 lần chạy.) Khi nghiệm tối ưu bị
+dời, PSO giữ nguyên bậc độ lớn của kết quả, còn WOA sụp đổ (ví dụ Sphere: 2.6e-81 thành
+9.0e3). Nguyên nhân là số hạng `C·X*` và việc A, C là số vô hướng khiến WOA bị kéo về gốc
+toạ độ và đường chéo. Phân tích đầy đủ nằm trong
+[`docs/thien_lech_ve_tam.md`](docs/thien_lech_ve_tam.md). App `streamlit run app.py` (tuỳ
+chọn **Dời nghiệm tối ưu khỏi tâm**) minh hoạ hiện tượng này trên bài toán 2D.

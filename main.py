@@ -1,9 +1,10 @@
 """Điểm chạy duy nhất của project: chạy thực nghiệm, thống kê và vẽ hình.
 
 Ví dụ:
-    python main.py                 # chạy A + B (30 lần mỗi cấu hình)
+    python main.py                 # chạy A + B + D (30 lần mỗi cấu hình)
     python main.py --exp C         # chỉ chạy thực nghiệm C (ảnh hưởng số chiều)
-    python main.py --exp all       # A + B + C
+    python main.py --exp D         # chỉ chạy thực nghiệm D (dời nghiệm tối ưu khỏi tâm)
+    python main.py --exp all       # A + B + C + D
     python main.py --quick         # 5 lần chạy, T=100, để kiểm tra nhanh
 """
 
@@ -20,13 +21,14 @@ from experiments.run_experiments import run_all
 from experiments.statistics import summary_markdown, write_statistics
 from src.utils import ROOT_DIR, ensure_dir
 
-EXP_CHOICES = {"A": ["A"], "B": ["B"], "C": ["C"], "all": ["A", "B", "C"]}
+EXP_CHOICES = {"A": ["A"], "B": ["B"], "C": ["C"], "D": ["D"], "all": ["A", "B", "C", "D"]}
+DEFAULT_GROUPS = ["A", "B", "D"]
 
 
 def parse_args(argv=None):
     parser = argparse.ArgumentParser(description="So sánh PSO và WOA trên các hàm benchmark")
     parser.add_argument("--exp", choices=list(EXP_CHOICES), default=None,
-                        help="Thực nghiệm cần chạy (mặc định: A và B)")
+                        help="Thực nghiệm cần chạy (mặc định: A, B và D)")
     parser.add_argument("--runs", type=int, default=None,
                         help=f"Số lần chạy độc lập mỗi cấu hình (mặc định {config.RUNS})")
     parser.add_argument("--quick", action="store_true",
@@ -42,7 +44,7 @@ def main(argv=None) -> int:
         sys.stdout.reconfigure(encoding="utf-8")
 
     args = parse_args(argv)
-    groups = EXP_CHOICES[args.exp] if args.exp else ["A", "B"]
+    groups = EXP_CHOICES[args.exp] if args.exp else DEFAULT_GROUPS
     runs = args.runs or (config.QUICK_RUNS if args.quick else config.RUNS)
     out_dir = Path(args.out)
     if not out_dir.is_absolute():
@@ -69,7 +71,7 @@ def main(argv=None) -> int:
     if not wil.empty:
         print("=== Wilcoxon signed-rank (WOA so với PSO, α = %.2f) ===" % config.ALPHA)
         for r in wil.itertuples(index=False):
-            print(f"  {r.exp} {r.func:<11} D={r.dim:<3} p={r.p_value:.3e}  {r.result}  thắng: {r.winner}")
+            print(f"  {r.exp} {r.func:<17} D={r.dim:<3} p={r.p_value:.3e}  {r.result}  thắng: {r.winner}")
 
     # Đối chiếu với kết quả tham chiếu trong đề cương
     a_cfgs = [c for c in configs if c.group == "A"]

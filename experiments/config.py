@@ -29,6 +29,9 @@ B_FUNCTIONS = ["sphere", "rosenbrock", "rastrigin", "ackley", "griewank", "schwe
 B_DIM, B_N, B_T = 30, 30, 500
 C_DIMS = [10, 30, 50]
 
+# Thực nghiệm D: cùng 6 hàm của B nhưng nghiệm tối ưu bị dời khỏi tâm (xem src.benchmarks)
+D_FUNCTIONS = [f"{f}_shift" for f in B_FUNCTIONS]
+
 # Hệ số v_max của PSO trong B/C: v_max = VMAX_RATIO * (ub - lb)
 VMAX_RATIO = 0.1
 
@@ -37,7 +40,7 @@ VMAX_RATIO = 0.1
 class RunConfig:
     """Một cấu hình thực nghiệm: (mã, thuật toán, hàm, D, N, T, tham số)."""
 
-    exp: str                      # mã thực nghiệm: "A1".."A4", "B", "C"
+    exp: str                      # mã thực nghiệm: "A1".."A4", "B", "C", "D"
     algo: str                     # "pso" hoặc "woa"
     func: str                     # tên hàm trong src.benchmarks.BENCHMARKS
     dim: int
@@ -50,7 +53,7 @@ class RunConfig:
 
     @property
     def group(self) -> str:
-        """Nhóm thực nghiệm: "A", "B" hoặc "C"."""
+        """Nhóm thực nghiệm: "A", "B", "C" hoặc "D"."""
         return self.exp[0]
 
     @property
@@ -86,12 +89,12 @@ EXPERIMENT_A = [
 
 
 # ---------------------------------------------------------------------------
-# Thực nghiệm B, C: so sánh PSO và WOA trong cùng điều kiện
+# Thực nghiệm B, C, D: so sánh PSO và WOA trong cùng điều kiện
 # ---------------------------------------------------------------------------
-def _comparison(exp: str, dims: list[int]) -> list[RunConfig]:
+def _comparison(exp: str, dims: list[int], functions: list[str] = B_FUNCTIONS) -> list[RunConfig]:
     configs = []
     for d in dims:
-        for fname in B_FUNCTIONS:
+        for fname in functions:
             lb, ub = get_benchmark(fname).bounds
             vmax = VMAX_RATIO * (ub - lb)
             configs.append(RunConfig(exp, "pso", fname, d, B_N, B_T,
@@ -103,8 +106,9 @@ def _comparison(exp: str, dims: list[int]) -> list[RunConfig]:
 
 EXPERIMENT_B = _comparison("B", [B_DIM])
 EXPERIMENT_C = _comparison("C", C_DIMS)
+EXPERIMENT_D = _comparison("D", [B_DIM], D_FUNCTIONS)
 
-EXPERIMENTS = {"A": EXPERIMENT_A, "B": EXPERIMENT_B, "C": EXPERIMENT_C}
+EXPERIMENTS = {"A": EXPERIMENT_A, "B": EXPERIMENT_B, "C": EXPERIMENT_C, "D": EXPERIMENT_D}
 
 
 def get_configs(groups: list[str], quick: bool = False) -> list[RunConfig]:

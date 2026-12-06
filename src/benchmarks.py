@@ -126,6 +126,57 @@ BENCHMARKS: dict[str, Benchmark] = {
 }
 
 
+# ---------------------------------------------------------------------------
+# Biến thể dời nghiệm tối ưu (thực nghiệm D)
+# ---------------------------------------------------------------------------
+# Mọi hàm trên đều có tối ưu tại gốc toạ độ hoặc trên đường chéo x_1 = ... = x_D.
+# Một số thuật toán (đặc biệt là WOA) bị kéo về các vùng này ("thiên lệch về tâm"),
+# nên kết quả trên hàm gốc có thể tốt một cách giả tạo. Biến thể "_shift" dời nghiệm
+# tối ưu tới một điểm cố định, khác nhau ở từng chiều:
+#   g(x) = f(x - o)        o_i ∈ [-0.4·h, 0.4·h], h = (ub - lb)/2  (nghiệm tối ưu x* + o)
+#   Schwefel: g(x) = f(s ⊙ x), s_i ∈ {-1, +1}                      (nghiệm tối ưu s ⊙ x*)
+# (Schwefel đã tối ưu ở x_i ≈ 420.97 sát biên, nên đảo dấu thay vì tịnh tiến để nghiệm
+# vẫn nằm trong miền.) Vector o, s sinh từ seed cố định nên mọi lần chạy đều giống nhau.
+
+SHIFT_SEED = 777
+_SHIFT_MAX_DIM = 1000
+_SHIFT_U = np.random.default_rng(SHIFT_SEED).uniform(-1.0, 1.0, _SHIFT_MAX_DIM)
+_SHIFT_SIGN = np.random.default_rng(SHIFT_SEED + 1).choice([-1.0, 1.0], _SHIFT_MAX_DIM)
+
+
+def shift_vector(name: str, dim: int) -> np.ndarray:
+    """Độ dời o (D,) của hàm `name` (0 với Schwefel)."""
+    if name == "schwefel":
+        return np.zeros(dim)
+    lb, ub = BENCHMARKS[name].bounds
+    return 0.4 * (ub - lb) / 2.0 * _SHIFT_U[:dim]
+
+
+def sign_vector(name: str, dim: int) -> np.ndarray:
+    """Vector dấu s (D,) của hàm `name` (toàn 1 trừ Schwefel)."""
+    return _SHIFT_SIGN[:dim].copy() if name == "schwefel" else np.ones(dim)
+
+
+def _make_shifted(base: Benchmark) -> Benchmark:
+    name = base.name
+
+    def g(x: np.ndarray) -> np.ndarray:
+        x = np.asarray(x, dtype=float)
+        d = x.shape[-1]
+        return base.func((x - shift_vector(name, d)) * sign_vector(name, d))
+
+    g.__name__ = f"{name}_shift"
+    g.__doc__ = f"{base.func.__name__} với nghiệm tối ưu bị dời khỏi tâm / đường chéo."
+    g.vectorized = True
+    return Benchmark(f"{name}_shift", g, base.bounds, base.dim, base.f_opt, base.kind,
+                     lambda d: base.x_opt(d) * sign_vector(name, d) + shift_vector(name, d))
+
+
+SHIFTABLE = ["sphere", "rosenbrock", "rastrigin", "ackley", "griewank", "schwefel"]
+for _name in SHIFTABLE:
+    BENCHMARKS[f"{_name}_shift"] = _make_shifted(BENCHMARKS[_name])
+
+
 def get_benchmark(name: str) -> Benchmark:
     """Lấy metadata theo tên (không phân biệt hoa thường)."""
     key = name.lower()

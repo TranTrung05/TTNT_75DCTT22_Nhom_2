@@ -24,6 +24,8 @@ FUNC_NAMES = {
     "ackley": "Ackley", "griewank": "Griewank", "schwefel": "Schwefel 2.26 (dịch)",
     "f16": "F16 Six-hump camel",
 }
+# Thực nghiệm D: các hàm đã dời nghiệm tối ưu
+FUNC_NAMES.update({f"{k}_shift": f"{v} – dời tối ưu" for k, v in list(FUNC_NAMES.items())})
 
 # Tên file cố định theo đề cương cho thực nghiệm A
 A_FIGURES = {
@@ -108,8 +110,8 @@ def plot_all(configs: list[RunConfig], raw: pd.DataFrame, out_dir: Path) -> list
         plot_convergence(series, title, path, f_opt=bm.f_opt)
         saved.append(path)
 
-    # --- Thực nghiệm B và C: hội tụ + boxplot cho từng (hàm, D)
-    for exp in ("B", "C"):
+    # --- Thực nghiệm B, C và D: hội tụ + boxplot cho từng (hàm, D)
+    for exp in ("B", "C", "D"):
         cfgs = by_exp.get(exp, [])
         keys = sorted({(c.func, c.dim) for c in cfgs}, key=lambda k: (k[1], k[0]))
         for func, dim in keys:

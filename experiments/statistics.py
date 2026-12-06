@@ -86,7 +86,7 @@ def wilcoxon_pair(pso_f: np.ndarray, woa_f: np.ndarray, alpha: float = ALPHA) ->
     return {"statistic": stat, "p_value": p, "result": result, "winner": winner, "note": ""}
 
 
-def wilcoxon_table(raw: pd.DataFrame, exps: tuple[str, ...] = ("B", "C")) -> pd.DataFrame:
+def wilcoxon_table(raw: pd.DataFrame, exps: tuple[str, ...] = ("B", "C", "D")) -> pd.DataFrame:
     """Chạy Wilcoxon cho từng (thực nghiệm, hàm, D) có cả PSO và WOA."""
     rows = []
     sub = raw[raw.exp.isin(exps)]
