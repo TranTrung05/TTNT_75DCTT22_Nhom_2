@@ -1,4 +1,7 @@
-"""App mô phỏng trực quan PSO và WOA trên các hàm benchmark 2 chiều.
+"""App mô phỏng trực quan PSO và WOA trên các hàm benchmark D chiều.
+
+Với D > 2, canvas vẽ hình chiếu của quần thể lên hai chiều đầu (x1, x2); ảnh nền là
+lát cắt của hàm mục tiêu qua nghiệm tối ưu (các chiều còn lại cố định tại x*).
 
 Chạy:
     streamlit run app.py
@@ -44,26 +47,30 @@ BRANCH_NAMES = ["bao vây", "khám phá", "xoắn ốc"]
 
 
 # ---------------------------------------------------------------------------
-# Hàm mục tiêu 2D (có tuỳ chọn dời nghiệm tối ưu khỏi tâm)
+# Hàm mục tiêu D chiều (có tuỳ chọn dời nghiệm tối ưu khỏi tâm)
 # ---------------------------------------------------------------------------
 
-def make_problem(name: str, shifted: bool):
-    """Trả về (hàm vectorized, lb, ub, nghiệm tối ưu 2D, f*).
+def make_problem(name: str, shifted: bool, dim: int = 2):
+    """Trả về (hàm vectorized, lb, ub, nghiệm tối ưu D chiều, f*).
 
     Khi `shifted` = True, nghiệm tối ưu bị dời khỏi gốc toạ độ / đường chéo
     (g(x) = f((x − o)·s)) để kiểm tra thuật toán có thiên lệch về tâm hay không.
-    Schwefel vốn đã tối ưu ở x_i ≈ 420.97 nên chỉ đảo dấu chiều thứ hai.
+    Schwefel vốn đã tối ưu ở x_i ≈ 420.97 nên chỉ đảo dấu các chiều chẵn (x2, x4, ...).
+    Độ dời lặp lại theo mẫu (0.27, −0.19)·(ub − lb) cho các chiều.
     """
     bm = BENCHMARKS[name]
-    lb, ub = (np.full(2, float(v)) for v in bm.bounds)
-    x_opt = np.asarray(bm.x_opt(2), dtype=float)
+    if bm.fixed_dim:
+        dim = 2
+    lb, ub = (np.full(dim, float(v)) for v in bm.bounds)
+    x_opt = np.asarray(bm.x_opt(dim), dtype=float)
     span = ub - lb
+    alt = np.resize([1.0, -1.0], dim)
     if not shifted:
-        o, s = np.zeros(2), np.ones(2)
+        o, s = np.zeros(dim), np.ones(dim)
     elif name == "schwefel":
-        o, s = np.zeros(2), np.array([1.0, -1.0])
+        o, s = np.zeros(dim), alt
     else:
-        o, s = np.array([0.27, -0.19]) * span, np.ones(2)
+        o, s = np.resize([0.27, -0.19], dim) * span, np.ones(dim)
 
     def g(x):
         return bm.func((np.asarray(x, dtype=float) - o) * s)
@@ -73,13 +80,18 @@ def make_problem(name: str, shifted: bool):
 
 
 @st.cache_data(show_spinner=False)
-def terrain_png(name: str, shifted: bool, res: int = 180) -> str:
-    """Ảnh nền địa hình hàm mục tiêu (màu theo log của f − f_min), dạng data URL."""
-    g, lb, ub, _, _ = make_problem(name, shifted)
+def terrain_png(name: str, shifted: bool, dim: int = 2, res: int = 180) -> str:
+    """Ảnh nền địa hình hàm mục tiêu (màu theo log của f − f_min), dạng data URL.
+
+    Với D > 2 là lát cắt theo (x1, x2), các chiều còn lại giữ tại nghiệm tối ưu.
+    """
+    g, lb, ub, x_opt, _ = make_problem(name, shifted, dim)
     xs = np.linspace(lb[0], ub[0], res)
     ys = np.linspace(lb[1], ub[1], res)
     gx, gy = np.meshgrid(xs, ys)
-    z = g(np.stack([gx.ravel(), gy.ravel()], axis=1)).reshape(res, res)
+    pts = np.tile(x_opt, (res * res, 1))
+    pts[:, 0], pts[:, 1] = gx.ravel(), gy.ravel()
+    z = g(pts).reshape(res, res)
     z = np.log1p(z - z.min())
     z = (z - z.min()) / (np.ptp(z) + 1e-12)
     rgb = plt.get_cmap("viridis")(z)[..., :3]
@@ -94,22 +106,23 @@ def terrain_png(name: str, shifted: bool, res: int = 180) -> str:
 # ---------------------------------------------------------------------------
 
 def _r(a) -> list:
-    """Làm tròn để payload JSON gọn."""
-    return np.round(np.asarray(a, dtype=float), 6).tolist()
+    """Lấy 2 chiều đầu (để vẽ) và làm tròn cho payload JSON gọn."""
+    return np.round(np.asarray(a, dtype=float)[..., :2], 6).tolist()
 
 
 @st.cache_data(show_spinner=False)
 def simulate(algo: str, name: str, shifted: bool, N: int, T: int, seed: int,
-             params: tuple) -> dict:
-    g, lb, ub, _, _ = make_problem(name, shifted)
+             params: tuple, dim: int = 2) -> dict:
+    g, lb, ub, _, _ = make_problem(name, shifted, dim)
+    dim = lb.size
     params = dict(params)
     hist: list = []
     if algo == "pso":
         v_max = params.pop("vmax_ratio") * (ub - lb)
-        _, best_f, curve = pso(g, 2, (lb, ub), N=N, T=T, seed=seed, v_max=v_max,
+        _, best_f, curve = pso(g, dim, (lb, ub), N=N, T=T, seed=seed, v_max=v_max,
                                history=hist, **params)
     else:
-        _, best_f, curve = woa(g, 2, (lb, ub), N=N, T=T, seed=seed, history=hist, **params)
+        _, best_f, curve = woa(g, dim, (lb, ub), N=N, T=T, seed=seed, history=hist, **params)
 
     frames = []
     prev_f = None
@@ -164,14 +177,22 @@ with st.sidebar:
     algo = "pso" if algo_label.startswith("PSO") else "woa"
     other = "woa" if algo == "pso" else "pso"
 
-    func = st.selectbox("Hàm mục tiêu (2D)", list(FUNC_LABELS), format_func=FUNC_LABELS.get)
+    func = st.selectbox("Hàm mục tiêu", list(FUNC_LABELS), format_func=FUNC_LABELS.get)
     shifted = st.checkbox(
         "Dời nghiệm tối ưu khỏi tâm", value=False,
         help="Các hàm chuẩn đều có tối ưu tại gốc toạ độ hoặc trên đường chéo x1 = x2. "
              "Bật tuỳ chọn này để xem thuật toán có bị 'thiên lệch về tâm' hay không.")
 
     N = st.slider("Kích thước quần thể N", 5, 60, 20, step=5)
-    T = st.slider("Số vòng lặp T", 10, 300, 60, step=10)
+    T = st.slider("Số vòng lặp T", 10, 1000, 500, step=10)
+    if BENCHMARKS[func].fixed_dim:
+        D = 2
+        st.slider("Số chiều D", 2, 50, 2, disabled=True,
+                  help="F16 Six-hump camel chỉ định nghĩa cho 2 chiều.")
+    else:
+        D = st.slider("Số chiều D", 2, 50, 2, step=1,
+                      help="Với D > 2, canvas vẽ hình chiếu lên (x1, x2); ảnh nền là lát cắt "
+                           "của hàm qua nghiệm tối ưu.")
     seed = int(st.number_input("Seed", min_value=0, max_value=99999, value=2026))
 
     with st.expander("Tham số thuật toán"):
@@ -195,12 +216,16 @@ pso_params = (("w", w), ("c1", c1), ("c2", c2), ("vmax_ratio", vmax_ratio))
 woa_params = (("b", b),)
 params_of = {"pso": pso_params, "woa": woa_params}
 
-g, lb, ub, x_opt, f_opt = make_problem(func, shifted)
-sim = simulate(algo, func, shifted, N, T, seed, params_of[algo])
-other_sim = simulate(other, func, shifted, N, T, seed, params_of[other]) if compare else None
+g, lb, ub, x_opt, f_opt = make_problem(func, shifted, D)
+sim = simulate(algo, func, shifted, N, T, seed, params_of[algo], D)
+other_sim = (simulate(other, func, shifted, N, T, seed, params_of[other], D)
+             if compare else None)
 
 st.title(f"{ALGO_NAMES[algo]} trên hàm {FUNC_LABELS[func].split(' (')[0]}"
-         + (" (đã dời tối ưu)" if shifted else ""))
+         + f", D = {D}" + (" (đã dời tối ưu)" if shifted else ""))
+if D > 2:
+    st.caption(f"Không gian {D} chiều: canvas hiển thị hình chiếu lên (x1, x2); ảnh nền là "
+               "lát cắt của hàm mục tiêu qua nghiệm tối ưu (x3..xD cố định tại x*).")
 
 c = st.columns(4)
 c[0].metric("Best f sau T vòng", f"{sim['best_f']:.4g}")
@@ -212,8 +237,8 @@ if other_sim:
 payload = {
     "algo": algo,
     "otherAlgo": ALGO_NAMES[other] if compare else None,
-    "lb": lb.tolist(), "ub": ub.tolist(), "optimum": x_opt.tolist(), "fOpt": f_opt,
-    "T": T, "terrain": terrain_png(func, shifted),
+    "lb": lb[:2].tolist(), "ub": ub[:2].tolist(), "optimum": x_opt[:2].tolist(),
+    "fOpt": f_opt, "T": T, "terrain": terrain_png(func, shifted, D),
     "frames": sim["frames"], "curve": sim["curve"],
     "otherCurve": other_sim["curve"] if other_sim else None,
     "showGuides": show_guides, "showExtra": show_extra,
